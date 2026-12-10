@@ -1,0 +1,6 @@
+node_modules
+dist
+*.local
+.DS_Store
+# Jangan pernah commit file backup (berisi data pribadi)
+*.fitlog
