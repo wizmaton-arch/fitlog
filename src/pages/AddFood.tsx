@@ -5,7 +5,7 @@ import { TopBar } from '../App'
 import { db, MEALS, type Food, type Meal } from '../db'
 import { today } from '../lib/date'
 import { round1 } from '../lib/nutrition'
-import { lookupBarcode } from '../lib/off'
+import { lookupBarcode, searchProducts, type OffSearchResult } from '../lib/off'
 import { analyzeFoodPhoto, type AiFoodItem } from '../lib/gemini'
 import { useKV } from '../lib/hooks'
 import { Sheet } from '../components/Sheet'
@@ -19,7 +19,49 @@ type SheetState = { mode: 'amount'; food: Food } | { mode: 'form'; draft: FoodDr
 
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
 
-function SearchTab({ onPick, onNew }: { onPick: (f: Food) => void; onNew: (name: string) => void }) {
+function OnlineSearch({ q, onFound }: { q: string; onFound: (s: SheetState) => void }) {
+  const [state, setState] = useState<{ q: string; busy: boolean; err: string; results: OffSearchResult[] } | null>(null)
+  async function run() {
+    setState({ q, busy: true, err: '', results: [] })
+    try {
+      setState({ q, busy: false, err: '', results: await searchProducts(q) })
+    } catch (e) {
+      setState({ q, busy: false, err: (e as Error).message, results: [] })
+    }
+  }
+  async function pick(r: OffSearchResult) {
+    const local = await db.foods.where('barcode').equals(r.code).first()
+    if (local) return onFound({ mode: 'amount', food: local })
+    onFound({ mode: 'form', thenAdd: true, draft: { name: r.name, brand: r.brand, kcal: r.kcal, protein: r.protein, carbs: r.carbs, fat: r.fat, barcode: r.code, source: 'off', servings: r.servingGrams ? [{ label: '1 sajian', grams: r.servingGrams }] : [] } })
+  }
+  if (!q.trim()) return null
+  const current = state && state.q === q ? state : null
+  return (
+    <div className="stack">
+      {!current && <button onClick={run}><IconSearch width={18} /> Cari "{q}" di produk kemasan (online)</button>}
+      {current?.busy && <p className="small muted">Mencari di Open Food Facts…</p>}
+      {current?.err && <div className="error">{current.err}</div>}
+      {current && !current.busy && !current.err && (
+        <section className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>
+          <div className="tiny muted" style={{ paddingTop: 8 }}>Produk kemasan (Open Food Facts), per 100 g</div>
+          <div className="list">
+            {current.results.map((r) => (
+              <button key={r.code} className="list-item" onClick={() => pick(r)}>
+                <div className="grow">
+                  <div className="ellipsis">{r.name}</div>
+                  <div className="tiny muted">{r.brand ? r.brand + ' · ' : ''}{r.kcal} kkal · P {r.protein} · K {r.carbs} · L {r.fat}</div>
+                </div>
+              </button>
+            ))}
+            {current.results.length === 0 && <p className="small muted">Tidak ada produk ditemukan.</p>}
+          </div>
+        </section>
+      )}
+    </div>
+  )
+}
+
+function SearchTab({ onPick, onNew, onFound }: { onPick: (f: Food) => void; onNew: (name: string) => void; onFound: (s: SheetState) => void }) {
   const [q, setQ] = useState('')
   const foods = useLiveQuery(() => db.foods.toArray(), []) ?? []
   const results = useMemo(() => {
@@ -48,6 +90,7 @@ function SearchTab({ onPick, onNew }: { onPick: (f: Food) => void; onNew: (name:
           {results.length === 0 && <p className="muted small">Tidak ditemukan.</p>}
         </div>
       </section>
+      <OnlineSearch q={q} onFound={onFound} />
       <button onClick={() => onNew(q)}><IconPlus width={18} /> Buat makanan baru{q ? ` "${q}"` : ''}</button>
     </div>
   )
@@ -225,25 +268,34 @@ export default function AddFood() {
   const meal = (params.get('meal') as Meal) ?? 'sarapan'
   const [tab, setTab] = useState<Tab>('cari')
   const [sheet, setSheet] = useState<SheetState>(null)
+  const [openedAt] = useState(() => Date.now())
   const done = () => navigate(date === today() ? '/makan' : `/makan?d=${date}`, { replace: true })
+  const added = useLiveQuery(() => db.foodLogs.where('createdAt').above(openedAt).toArray(), [openedAt]) ?? []
+  const addedOne = () => setSheet(null)
 
   return (
     <>
       <TopBar back title={`Tambah · ${MEALS.find((m) => m.id === meal)?.label ?? ''}`} right={<span />} />
       <main>
+        {added.length > 0 && (
+          <div className="banner row between" style={{ position: 'sticky', top: 60, zIndex: 5 }}>
+            <span className="small">✓ {added.length} item ditambahkan · {Math.round(added.reduce((t, l) => t + l.kcal, 0))} kkal<br /><span className="tiny muted ellipsis">{added.map((l) => l.name).join(', ')}</span></span>
+            <button className="btn-primary btn-sm" onClick={done}>Selesai</button>
+          </div>
+        )}
         <div className="seg">
           {([['cari', 'Cari'], ['barcode', 'Barcode'], ['foto', 'Foto AI'], ['cepat', 'Cepat']] as [Tab, string][]).map(([id, l]) => (
             <button key={id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{l}</button>
           ))}
         </div>
-        {tab === 'cari' && <SearchTab onPick={(food) => setSheet({ mode: 'amount', food })} onNew={(name) => setSheet({ mode: 'form', thenAdd: true, draft: { name } })} />}
+        {tab === 'cari' && <SearchTab onPick={(food) => setSheet({ mode: 'amount', food })} onNew={(name) => setSheet({ mode: 'form', thenAdd: true, draft: { name } })} onFound={setSheet} />}
         {tab === 'barcode' && <BarcodeTab onFound={setSheet} />}
         {tab === 'foto' && <PhotoTab date={date} meal={meal} onDone={done} />}
         {tab === 'cepat' && <QuickTab date={date} meal={meal} onDone={done} />}
       </main>
       <Sheet open={!!sheet} onClose={() => setSheet(null)}>
         {sheet?.mode === 'amount' && (
-          <FoodAmount food={sheet.food} meal={meal} date={date} onDone={done} onEdit={() => setSheet({ mode: 'form', thenAdd: true, draft: sheet.food })} />
+          <FoodAmount food={sheet.food} meal={meal} date={date} onDone={addedOne} onEdit={() => setSheet({ mode: 'form', thenAdd: true, draft: sheet.food })} />
         )}
         {sheet?.mode === 'form' && (
           <FoodForm initial={sheet.draft} onCancel={() => setSheet(null)} onSaved={(food) => setSheet(sheet.thenAdd ? { mode: 'amount', food } : null)} />

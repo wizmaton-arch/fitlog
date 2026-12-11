@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { TopBar } from '../App'
 import { db, type Food } from '../db'
@@ -22,7 +23,10 @@ export default function FoodDatabase() {
     <>
       <TopBar back title="Database makanan" right={<span />} />
       <main>
-        <button className="btn-primary" onClick={() => setEditing({})}><IconPlus width={18} /> Tambah makanan</button>
+        <div className="row">
+          <button className="btn-primary grow" onClick={() => setEditing({})}><IconPlus width={18} /> Tambah satu</button>
+          <Link className="btn grow" to="/database-makanan/tambah-banyak"><IconPlus width={18} /> Tambah banyak / impor</Link>
+        </div>
         <input type="search" placeholder="Cari…" value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="seg">
           <button className={filter === 'all' ? 'on' : ''} onClick={() => setFilter('all')}>Semua</button>

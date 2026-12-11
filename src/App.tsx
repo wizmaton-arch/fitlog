@@ -14,6 +14,7 @@ import ExerciseDetail from './pages/ExerciseDetail'
 import Progress from './pages/Progress'
 import Settings from './pages/Settings'
 import FoodDatabase from './pages/FoodDatabase'
+import BulkFoodAdd from './pages/BulkFoodAdd'
 
 const LOCK_AFTER_MS = 2 * 60 * 1000
 
@@ -108,6 +109,7 @@ export default function App() {
             <Route path="/progres" element={<Progress />} />
             <Route path="/pengaturan" element={<Settings />} />
             <Route path="/database-makanan" element={<FoodDatabase />} />
+            <Route path="/database-makanan/tambah-banyak" element={<BulkFoodAdd />} />
             <Route path="*" element={<Dashboard />} />
           </Routes>
         </div>

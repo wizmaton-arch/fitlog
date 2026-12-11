@@ -82,6 +82,21 @@ db.version(1).stores({
   translations: 'id',
 })
 
+// v2: tambah makanan bawaan baru ke database yang sudah ada (data pengguna tidak disentuh;
+// makanan dengan nama yang sama dilewati).
+db.version(2)
+  .stores({ foods: '++id, name, barcode, source, favorite, uses', foodLogs: '++id, date, foodId, createdAt' })
+  .upgrade(async (tx) => {
+    const t = tx.table('foods')
+    // Makanan bawaan yang namanya diperjelas di v2.
+    const renamed: Record<string, string> = { 'Teh manis': 'Teh manis / es teh manis', 'Teh tawar': 'Teh tawar / es teh tawar' }
+    await t.where('source').equals('tkpi').modify((f: Food) => {
+      if (renamed[f.name]) f.name = renamed[f.name]
+    })
+    const have = new Set((await t.toArray()).map((f: Food) => f.name.toLowerCase()))
+    await t.bulkAdd(seedFoods.filter((f) => !have.has(f.name.toLowerCase())))
+  })
+
 db.on('populate', (tx) => {
   tx.table('foods').bulkAdd(seedFoods)
 })
