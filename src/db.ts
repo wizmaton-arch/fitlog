@@ -105,7 +105,9 @@ export interface GeminiSettings { key: string; model: string }
 export interface PinSettings { salt: string; hash: string }
 
 export const DEFAULT_HABIT_GOALS: HabitGoals = { waterMl: 2500, steps: 8000, sleepHours: 7 }
-export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash'
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite'
+/** Model lama yang sudah ditutup Google untuk pengguna baru: otomatis diganti ke default. */
+export const RETIRED_GEMINI_MODELS = ['gemini-2.5-flash']
 
 export async function getKV<T>(key: string): Promise<T | undefined> {
   return (await db.kv.get(key))?.value as T | undefined

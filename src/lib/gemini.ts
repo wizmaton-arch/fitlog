@@ -1,11 +1,12 @@
-import { DEFAULT_GEMINI_MODEL, getKV, type GeminiSettings } from '../db'
+import { DEFAULT_GEMINI_MODEL, getKV, RETIRED_GEMINI_MODELS, type GeminiSettings } from '../db'
 
 export interface AiFoodItem { name: string; grams: number; kcal: number; protein: number; carbs: number; fat: number }
 
 async function settings(): Promise<GeminiSettings> {
   const s = await getKV<GeminiSettings>('gemini')
   if (!s?.key) throw new Error('API key Gemini belum diisi. Buka Pengaturan → AI Gemini.')
-  return { key: s.key, model: s.model || DEFAULT_GEMINI_MODEL }
+  const model = !s.model || RETIRED_GEMINI_MODELS.includes(s.model) ? DEFAULT_GEMINI_MODEL : s.model
+  return { key: s.key, model }
 }
 
 async function call(parts: unknown[], schema: unknown): Promise<unknown> {
@@ -23,6 +24,8 @@ async function call(parts: unknown[], schema: unknown): Promise<unknown> {
   if (!res.ok) {
     const msg = body?.error?.message || `HTTP ${res.status}`
     if (res.status === 429) throw new Error('Batas pemakaian gratis Gemini tercapai. Coba lagi nanti. (' + msg + ')')
+    if (/no longer available|not found|is not supported/i.test(msg))
+      throw new Error(`Model "${model}" tidak tersedia. Ganti nama model di Pengaturan → AI Gemini dengan model yang disebut di pesan ini atau yang tercantum di AI Studio. (${msg})`)
     throw new Error('Gemini error: ' + msg)
   }
   const text = body?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? '').join('')

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { TopBar } from '../App'
-import { db, DEFAULT_GEMINI_MODEL, DEFAULT_HABIT_GOALS, setKV, type GeminiSettings, type HabitGoals, type PinSettings, type Profile } from '../db'
+import { db, DEFAULT_GEMINI_MODEL, DEFAULT_HABIT_GOALS, RETIRED_GEMINI_MODELS, setKV, type GeminiSettings, type HabitGoals, type PinSettings, type Profile } from '../db'
 import { ACTIVITY_LEVELS, computeTargets, RATES } from '../lib/nutrition'
 import { hashPin, randomSalt } from '../lib/crypto'
 import { exportBackup, importBackup } from '../lib/backup'
@@ -110,7 +110,7 @@ function GeminiSection() {
   const [key, setKey] = useState('')
   const [model, setModel] = useState(DEFAULT_GEMINI_MODEL)
   const [msg, setMsg] = useState('')
-  useEffect(() => { if (saved) { setKey(saved.key); setModel(saved.model || DEFAULT_GEMINI_MODEL) } }, [saved])
+  useEffect(() => { if (saved) { setKey(saved.key); setModel(!saved.model || RETIRED_GEMINI_MODELS.includes(saved.model) ? DEFAULT_GEMINI_MODEL : saved.model) } }, [saved])
   async function save() {
     await setKV('gemini', { key: key.trim(), model: model.trim() || DEFAULT_GEMINI_MODEL })
     setMsg('Menguji koneksi…')
